@@ -1,0 +1,14 @@
+CARNÊ DIGITAL - colocar no ar (uma vez só)
+
+1. GitHub: crie o repositório "carne", suba index.html e sw.js e ligue o Pages.
+   Anote o endereço: https://SEUUSUARIO.github.io/carne/
+2. Planilha Google nova > Extensões > Apps Script: apague tudo e cole o Codigo.gs.
+   Preencha SITE com o endereço do passo 1 (com / no fim) e rode a função setup.
+3. Implantar > Nova implantação > App da Web.
+   Executar como: Eu. Quem tem acesso: Qualquer pessoa. Copie a URL que termina em /exec.
+4. GitHub: abra o index.html, cole a URL em API_URL e salve.
+5. Na planilha, aba "Links": o link Cliente é seu, o link Loja é da loja.
+
+Quem tem o link da Loja dá baixa. Não troque os dois.
+Se um link vazar, rode trocarLinks no Apps Script e mande os novos.
+Não apague linhas da aba "Movimentos".
