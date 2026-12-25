@@ -172,6 +172,15 @@ div.item{cursor:default}
 .passo li::before{counter-increment:p;content:counter(p);font:700 30px/1 "Barlow Condensed",Arial,sans-serif;flex:none;width:22px}
 .passo li>span{flex:1}.passo li.ok{opacity:.75}.passo .bt{width:auto;flex:none}
 .sem .caixa label{color:var(--tinta)}
+.grupo h3{font:600 17px/1.3 Barlow,Arial,sans-serif;margin:16px 0 8px}
+.dias{align-items:center;flex-wrap:wrap;overflow:visible;margin:0 0 6px}.dias span{color:var(--suave)}.dias button{padding:0 12px}
+.lemb{padding:0 12px 0 0;cursor:default}
+.lemb .quem{flex:1;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:10px 0 10px 14px;min-height:62px;cursor:pointer;border-radius:8px}
+.lemb .bt{width:auto;flex:none;min-height:48px;max-width:42%}
+.jaFoi{background:#fff3c4;border-radius:8px;padding:10px 12px}
+
+.semana{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--papel);color:var(--tinta);border-radius:8px;padding:12px 14px;margin:0 0 12px}
+.semana small{display:block;font-size:15px}.semana b{font-size:22px;line-height:1.2}.semana .bt{width:auto;min-height:48px}
 </style>
 </head>
 <body>
@@ -609,9 +618,9 @@ const VISTAS = {
   inicio() {
     if (!T.carnes.length) return comeco();
     const todas = []; ABERTOS().forEach(s => s.ps.forEach(p => { if (p.falta > 0) todas.push([s, p]); }));
-    const av = todas.filter(x => x[1].aviso), at = todas.filter(x => !x[1].aviso && x[1].atraso).sort((a, b) => b[1].atraso - a[1].atraso), pr = todas.filter(x => { const d = diasEntre(hoje, x[1].venc); return !x[1].aviso && d >= 0 && d <= 7; }).sort((a, b) => a[1].venc < b[1].venc ? -1 : 1);
+    const av = todas.filter(x => x[1].aviso);
     return `<section class="contas"><div><span>A receber</span><p class="num" id="aReceber">${brl(ABERTOS().reduce((t, s) => t + s.falta, 0))}</p></div><div><span>Em atraso</span><p class="num" id="emAtraso">${brl(ABERTOS().reduce((t, s) => t + s.atrasado, 0))}</p></div><div><span>Recebido no mês</span><p class="num" id="noMes">${brl(soma(recebidos(hoje.slice(0, 7))))}</p></div></section>
-${av.length ? grupo('Para confirmar', av, '') : ''}<div class="duas">${grupo('Atrasadas', at, 'Ninguém em atraso.')}${grupo('Vencem em 7 dias', pr, 'Nada vence esta semana.')}</div>`;
+${av.length ? grupo('Para confirmar', av, '') : ''}${quadroLembrar()}`;
   },
   clientes() {
     return `<div class="fila"><button type="button" class="bt papel" data-a="novoCliente">Novo cliente</button></div><label for="busca" style="margin-top:0">Buscar</label><input id="busca" class="busca" type="search" autocomplete="off" placeholder="Nome, telefone ou mercadoria" value="${esc(filtro)}"><div class="lista" id="achados">${achados()}</div>`;
@@ -669,7 +678,7 @@ function telaAdm() {
   if ((tela.v === 'cliente' && (!T.cli[tela.id] || T.cli[tela.id].fora)) || (tela.v === 'carne' && !T.car[tela.id])) tela = { v: 'clientes' };
   if (tela.v === 'carne') S = T.car[tela.id];
   const aba = tela.v === 'cliente' || tela.v === 'carne' ? 'clientes' : tela.v, foco = document.activeElement?.id === 'busca';
-  pintar([tela.v, tela.id, mes].join(), () => `<div class="topoLoja"><div><p class="sub">${esc(T.loja.nome)}</p></div></div>
+  pintar([tela.v, tela.id, mes, diasAviso(), JSON.stringify(feitosHoje())].join(), () => `<div class="topoLoja"><div><p class="sub">${esc(T.loja.nome)}</p></div></div>
 <nav class="abas" aria-label="Partes do painel">${[['inicio', 'Início'], ['clientes', 'Clientes'], ['recebidos', 'Recebidos'], ['loja', 'Ajustes']].map(a => `<button type="button" data-a="aba" data-p="${a[0]}" ${a[0] === aba ? 'aria-current="page"' : ''}>${a[1]}</button>`).join('')}</nav>${VISTAS[tela.v]()}`);
   if (foco && $('busca') && document.activeElement !== $('busca')) { $('busca').focus(); $('busca').setSelectionRange(filtro.length, filtro.length); }
 }
@@ -760,6 +769,66 @@ function iniciarAdm() {
   if (!s) return telaLogin();
   credencial = { s }; return atualizar();
 }
+/* ===== LEMBRETES (só no modo adm): lista de quem lembrar e textos prontos. Nada é enviado sozinho. ===== */
+const DIAS = [1, 3, 5, 7];
+const diasAviso = () => { const d = guarda.ler('carne_dias'); return DIAS.includes(d) ? d : 3; };
+const feitosHoje = () => { const g = guarda.ler('carne_lembrei'); return g && g.dia === hoje && g.c ? g.c : {}; }; // só o código do cliente e a hora: sem nome nem valor
+function aLembrar(n) { // uma linha por cliente, com todas as parcelas dele que já venceram ou vencem em até n dias
+  const m = {}, r = [];
+  T.carnes.forEach(s => { if (!s.arq && s.cli && !s.cli.fora) s.ps.forEach(p => {
+    const d = diasEntre(hoje, p.venc); if (p.falta <= 0 || p.aviso || d > n) return; // já paga, ou o cliente já avisou que pagou
+    const x = m[s.cli.cid] || (r.push(m[s.cli.cid] = { cli: s.cli, it: [], d }), m[s.cli.cid]); x.it.push([s, p]); x.d = Math.min(x.d, d);
+  }); });
+  r.forEach(x => x.it.sort((a, b) => a[1].venc < b[1].venc ? -1 : a[1].venc > b[1].venc ? 1 : a[0].num - b[0].num));
+  return r.sort((a, b) => a.d - b.d || a.cli.nome.localeCompare(b.cli.nome, 'pt-BR'));
+}
+const totalDe = it => it.reduce((t, x) => t + x[1].falta, 0);
+const quando = d => d < 0 ? qtd(-d, 'dia', 'dias') + ' de atraso' : d === 0 ? 'vence hoje' : d === 1 ? 'vence amanhã' : 'vence em ' + d + ' dias';
+function resumoSemana(n) { // hoje e os próximos 7 dias, com as mesmas regras da lista; atraso fica de fora (já aparece em cima)
+  const its = aLembrar(7).flatMap(x => x.it.filter(i => i[1].venc >= hoje)), ate = new Date(Date.parse(hoje + 'T12:00:00Z') + 7 * 864e5).toISOString().slice(0, 10);
+  return `<div class="semana" id="semana"><div><small>Vencem até ${semana(ate)}, ${dataBR(ate).slice(0, 5)}</small><b>${its.length ? qtd(its.length, 'parcela', 'parcelas') + ': ' + brl(totalDe(its)) : 'Nenhuma parcela'}</b></div>${its.length && n < 7 ? '<button type="button" class="bt" data-a="dias" data-p="7">Ver a semana</button>' : ''}</div>`;
+}
+function quadroLembrar() {
+  const n = diasAviso(), l = aLembrar(n), f = feitosHoje();
+  const linha = x => { const [s, p] = x.it[0], um = x.it.length === 1, ja = f[x.cli.cid]; return `<div class="item lemb"><button type="button" class="quem" data-a="${um ? 'verCarne' : 'verCliente'}" data-p="${um ? s.id : x.cli.cid}"><b>${esc(x.cli.nome)}</b><small>${um ? `Parcela ${p.p}/${s.cfg.n}${produto(s) ? ', ' + esc(produto(s)) : ''}` : x.it.length + ' parcelas'}: ${brl(totalDe(x.it))}</small><small class="${x.d <= 0 ? 'tarde' : ''}">${quando(x.d)}${um ? '' : ' a mais antiga'}</small></button><button type="button" class="bt ${ja ? '' : 'cheio'}" data-a="lembrarCliente" data-p="${x.cli.cid}" aria-label="Lembrar ${esc(x.cli.nome)}${ja ? ', já lembrado hoje' : ''}">${ja ? 'Lembrado ' + esc(ja) : 'Lembrar'}</button></div>`; };
+  const g = (t, a) => a.length ? `<h3>${t} (${a.length})</h3><div class="lista">${a.slice(0, 30).map(linha).join('')}</div>${a.length > 30 ? vazio('E mais ' + (a.length - 30) + '. Eles aparecem quando os primeiros forem resolvidos.') : ''}` : '';
+  return `<section class="grupo" id="lembrar"><h2>Quem lembrar${l.length ? ' (' + l.length + ')' : ''}</h2>${resumoSemana(n)}<div class="escolha dias" role="group" aria-label="Avisar quantos dias antes"><span>Avisar antes</span>${DIAS.map(d => `<button type="button" data-a="dias" data-p="${d}" aria-pressed="${d === n}">${qtd(d, 'dia', 'dias')}</button>`).join('')}</div>${g('Atrasadas', l.filter(x => x.d < 0)) + g('Vencem hoje', l.filter(x => x.d === 0)) + g(n === 1 ? 'Vencem amanhã' : 'Vencem em até ' + n + ' dias', l.filter(x => x.d > 0)) || vazio(n === 1 ? 'Ninguém para lembrar. Nada em atraso e nada vence até amanhã.' : 'Ninguém para lembrar. Nada em atraso e nada vence em ' + n + ' dias.')}</section>`;
+}
+/* ---------- os textos: 3 jeitos, cada um muda antes do vencimento, no dia e depois ---------- */
+const JEITOS = ['Curto', 'Conversa', 'Completo'];
+function textoLembrete(cli, it, j) {
+  const L = T.loja.nome, um = it.length === 1, [s, p] = it[0], d = diasEntre(hoje, p.venc), dia = dataBR(p.venc), tot = brl(totalDe(it)), nome = s => produto(s) ? ' (' + produto(s) + ')' : '';
+  const parc = 'parcela ' + p.p + '/' + s.cfg.n + nome(s), parte = um && p.pago ? ' Já descontei os ' + brl(p.pago) + ' que você pagou.' : '', dSem = semana(p.venc) + ', ' + dia;
+  const pix = T.loja.pix ? '\nPix: ' + T.loja.pix : '', ver = linkDe();
+  const lista = it.map(([s, p]) => { const x = diasEntre(hoje, p.venc); return '- Parcela ' + p.p + '/' + s.cfg.n + nome(s) + ', ' + (x < 0 ? 'venceu em ' : x === 0 ? 'vence hoje, ' : 'vence em ') + dataBR(p.venc) + ': ' + brl(p.falta); }).join('\n');
+  if (j === 2) return '*Lembrete da ' + L + '*\nOi, ' + cli.nome + '!\n\n' + (um ? 'Parcela: ' + p.p + '/' + s.cfg.n + nome(s) + '\n' + (d < 0 ? 'Venceu em: ' : d === 0 ? 'Vence hoje: ' : 'Vencimento: ') + dSem + '\nValor: ' + tot + (p.pago ? ' (já descontados ' + brl(p.pago) + ' pagos)' : '') : lista + '\nTotal: ' + tot) + pix + (d <= 0 ? '\n\nSe você já pagou, me mande o comprovante e desconsidere este aviso.' : '\n\nSe já estiver pago, me avise. Obrigado!') + ver;
+  if (j === 1) return 'Oi, ' + cli.nome + ', tudo bem? Aqui é da ' + L + '.\n' + (um
+    ? d > 0 ? 'Passando para lembrar da sua ' + parc + ': vence ' + (d === 1 ? 'amanhã, ' : '') + dSem + ', no valor de ' + tot + '.' + parte + ' Qualquer dúvida, é só me chamar.'
+      : d === 0 ? 'Sua ' + parc + ' vence hoje, no valor de ' + tot + '.' + parte + ' Depois de pagar, me mande o comprovante para eu dar baixa.'
+      : 'A sua ' + parc + ', que venceu em ' + dia + ', ainda aparece em aberto aqui: ' + tot + '.' + parte + ' Se você já pagou, me mande o comprovante para eu acertar. Se ficou alguma dúvida, é só me chamar.'
+    : (d < 0 ? 'Estas parcelas do seu carnê ainda aparecem aqui:' : 'Passando para lembrar destas parcelas:') + '\n' + lista + '\nTotal: ' + tot + '\n' + (d <= 0 ? 'Se já pagou alguma, me mande o comprovante para eu acertar.' : 'Qualquer dúvida, é só me chamar.')) + pix + ver;
+  return 'Oi, ' + cli.nome + '! ' + (um ? d > 0 ? 'Lembrete: a ' + parc + ' vence ' + (d === 1 ? 'amanhã, ' : 'em ') + dia + '.' : d === 0 ? 'A ' + parc + ' vence hoje, ' + dia + '.' : 'A ' + parc + ' venceu em ' + dia + ' e está em aberto.' : d < 0 ? 'Há parcela em aberto no seu carnê:' : 'Parcelas que vencem agora:')
+    + (um ? ' Valor: ' + tot + '.' + parte : '\n' + lista + '\nTotal: ' + tot) + (d < 0 ? (um ? ' ' : '\n') + 'Se já pagou, desconsidere e me avise.' : '') + pix + '\n' + L + ver;
+}
+let lembrando = null; // a quem é o lembrete da janela aberta
+function janelaLembrete(cli, it, j) {
+  j = JEITOS[j] ? j : 0; lembrando = { cli, it }; guarda.por('carne_jeito', j); const ja = feitosHoje()[cli.cid];
+  janela('Lembrar ' + cli.nome, `${ja ? `<p class="jaFoi"><b>Você já abriu um lembrete para este cliente hoje, às ${esc(ja)}.</b> Confira antes de mandar outro.</p>` : ''}<fieldset><legend>Jeito do texto</legend><div class="formas">${JEITOS.map((t, i) => `<label><input type="radio" name="jeito" value="${i}" ${i === j ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>${blocoZap(textoLembrete(cli, it, j), ja ? 'Abrir outro lembrete no WhatsApp' : 'Abrir no WhatsApp', cli.fone)}`);
+}
+document.addEventListener('change', e => {
+  if (e.target.name !== 'jeito' || !lembrando) return;
+  const j = +e.target.value; janelaLembrete(lembrando.cli, lembrando.it, j); document.querySelector(`[name=jeito][value="${j}"]`)?.focus();
+});
+document.addEventListener('click', e => { // conta como lembrado quando abre o WhatsApp ou copia o texto
+  if (!lembrando || $('veu').hidden || !$('janela').querySelector('[name=jeito]') || !e.target.closest?.('#zap, [data-a=copiarMsg]')) return;
+  const d = new Date(), c = feitosHoje(); c[lembrando.cli.cid] = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  guarda.por('carne_lembrei', { dia: hoje, c }); ultimo = ''; if (eventos && T) telaAdm();
+});
+Object.assign(A, {
+  dias(d) { guarda.por('carne_dias', +d); telaAdm(); document.querySelector(`[data-a=dias][data-p="${d}"]`)?.focus(); },
+  lembrarCliente(cid) { const x = aLembrar(diasAviso()).find(y => y.cli.cid === cid); if (x) janelaLembrete(x.cli, x.it, guarda.ler('carne_jeito')); else telaAdm(); },
+  lembrar(n) { janelaLembrete(S.cli, [[S, P(n)]], guarda.ler('carne_jeito')); }
+});
 if (top !== self) $('app').textContent = 'Abra o carnê direto no navegador.'; else iniciarAdm();
 </script>
 </body>
