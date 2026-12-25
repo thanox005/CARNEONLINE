@@ -334,7 +334,7 @@ let redesenhar = () => {}, semAcesso = () => {};
 async function pedir(corpo) {
   const c = new AbortController(), rel = setTimeout(() => c.abort(), 30000);
   try {
-    const r = await fetch(API_URL,'https://script.google.com/macros/s/AKfycbziEZ8Zo97LuO2ndUo_OGGDyY7C5uk7Fmp-WhMJ6bV-UXHN7jS3x09Mva3PY9t2TiOw5w/exec', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...credencial, ...corpo }), signal: c.signal });
+    const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...credencial, ...corpo }), signal: c.signal });
     return await r.json();
   } catch (e) { return { ok: false, codigo: 'rede', erro: 'Sem conexão agora. O que você digitou continua aqui: toque de novo quando a internet voltar.' }; }
   finally { clearTimeout(rel); }
@@ -630,7 +630,7 @@ Object.assign(A, {
   }
 });
 async function iniciarLado() {
-  if (!API_URL) return aviso('Falta ligar o servidor', 'https://script.google.com/macros/s/AKfycbziEZ8Zo97LuO2ndUo_OGGDyY7C5uk7Fmp-WhMJ6bV-UXHN7jS3x09Mva3PY9t2TiOw5w/exec');
+  if (!API_URL) return aviso('Falta ligar o servidor', 'Cole a URL do Apps Script no arquivo config.js.');
   meus = valem(guarda.ler('carne3'));
   semAcesso = r => { // desligado no modo adm: apaga tudo deste carnê no aparelho
     guarda.tirar(COPIA); tirados[meus[qual].d] = 1; meus.splice(qual, 1); salvarMeus(); eventos = null; AC = null; credencial = {}; fechar();
