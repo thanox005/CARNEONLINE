@@ -134,6 +134,9 @@ textarea{font:inherit;width:100%;min-height:84px;border:2px solid #8d9ac6;border
 .passo li::before{counter-increment:p;content:counter(p);font:700 30px/1 "Barlow Condensed",Arial,sans-serif;flex:none;width:22px}
 .passo li>span{flex:1}.passo li.ok{opacity:.75}.passo .bt{width:auto;flex:none}
 .sem .caixa label{color:var(--tinta)}
+.copia{position:sticky;top:0;z-index:5;background:#ffdf6b;color:var(--tinta);border-radius:8px;padding:12px 14px;margin:0 0 14px}.copia p{margin:4px 0 0}
+.guardar{margin:24px 0 0;padding:14px;border-radius:8px;background:rgba(255,255,255,.12)}.guardar p{margin:0 0 10px}
+.sinc:has(+.copia){background:none;color:#fff;justify-content:flex-end;padding-block:0}.sinc:has(+.copia) span{display:none}.sinc:has(+.copia) button{color:#fff}
 </style>
 </head>
 <body>
@@ -559,24 +562,66 @@ function salvarMeus() { // junta com o que outra aba salvou, para uma não apaga
   valem(guarda.ler('carne3')).forEach(m => { if (!meus.some(x => x.d === m.d)) meus.push(m); }); guarda.por('carne3', meus);
 }
 const NOME = { loja: 'dono', cliente: 'cliente' };
+/* ---------- cópia do carnê neste celular, para consultar sem internet ----------
+   carne3_<começo da chave> = { eventos, visto, ac }: só o carnê deste lado, sem Pix e sem telefones.
+   Some quando o acesso é desligado, quando a pessoa pede para não guardar e depois de DIAS_COPIA sem internet. */
+const DIAS_COPIA = 45, nomeCopia = d => 'carne3_' + d.slice(0, 12), podeGuardar = () => guarda.ler('carne3_sem') !== true;
+const soCopia = () => offline || primeira; // a tela ainda não foi confirmada pelo servidor
+function guardarCopia(d, ev, ac) {
+  if (!podeGuardar() || !meus.some(m => m.d === d)) return;
+  const ult = {}; ev.forEach(e => { if (e.tipo === 'loja' || e.tipo === 'cliente') ult[e.tipo] = e.n; }); // do cadastro, só o mais novo
+  guarda.por(nomeCopia(d), { visto: Date.now(), ac, eventos: ev.filter(e => !ult[e.tipo] || ult[e.tipo] === e.n).map(e => e.tipo === 'loja' ? { ...e, cfg: { nome: e.cfg.nome, fone: '', pix: '' } } : e.tipo === 'cliente' ? { ...e, cad: { nome: e.cad.nome, fone: '' } } : e) });
+}
+function lerCopia(d) {
+  const g = guarda.ler(nomeCopia(d)); if (!g) return null;
+  const velha = Date.now() - g.visto; if (podeGuardar() && g.eventos && g.eventos.length && velha > -864e5 && velha < DIAS_COPIA * 864e5) return g;
+  guarda.tirar(nomeCopia(d)); return null;
+}
+function limparCopias() { // cópia sem dono, vencida ou não autorizada não fica no aparelho
+  try { Object.keys(localStorage).filter(k => /^carne3_[0-9a-f]{12}$/.test(k)).forEach(k => { if (!meus.some(m => nomeCopia(m.d) === k)) guarda.tirar(k); }); } catch (e) {}
+  meus.forEach(m => lerCopia(m.d));
+}
+const receberBase = receber;
+receber = r => { receberBase(r); if (meus[qual] && credencial.d === meus[qual].d) guardarCopia(credencial.d, eventos, AC); conferirOutros(); };
+let conferi = false;
+async function conferirOutros() { // voltou a internet: os outros carnês deste celular também são conferidos, uma vez
+  if (conferi) return; conferi = true;
+  for (const m of meus.slice()) {
+    if (m.d === credencial.d) continue;
+    const r = await pedir({ d: m.d, acao: 'ver', desde: 0 }), i = meus.indexOf(m);
+    if (i < 0 || m.d === credencial.d) continue;
+    if (r.codigo === 'link') { const aberto = meus[qual]; guarda.tirar(nomeCopia(m.d)); tirados[m.d] = 1; meus.splice(i, 1); qual = Math.max(0, meus.indexOf(aberto)); salvarMeus(); if (eventos && credencial.d) redesenhar(); }
+    else if (r.ok) guardarCopia(m.d, r.eventos, r.ac);
+    else if (r.codigo === 'rede') { conferi = false; return; }
+  }
+}
+addEventListener('online', () => { conferi = false; });
+const acoesBase = acoes; // na cópia não há botão de pagar, confirmar nem copiar Pix: o carnê pode já ter mudado
+acoes = p => { if (!soCopia()) return acoesBase(p); const b = acoesBase(p); return b && offline ? '<p class="dica">Sem internet dá só para consultar.</p>' : ''; };
+function faixaCopia() {
+  if (!soCopia()) return '';
+  const h = hora(visto).replace(', ', ' às '), dias = Math.floor((Date.now() - visto) / 864e5);
+  return offline ? `<div class="copia" id="copia" role="status"><b>Sem conexão. Carnê de ${h}${dias > 0 ? ' (há ' + (dias === 1 ? '1 dia' : dias + ' dias') + ')' : ''}.</b><p>Pagamento ou mudança depois disso ainda não aparece aqui. Só para consultar.</p></div>` : `<div class="copia" id="copia" role="status"><b>Carnê de ${h}. Conferindo se mudou…</b></div>`;
+}
 function telaLado() {
   T = organizar(eventos, hoje); S = T.carnes[0]; atual = S.id;
   const e = meus[qual], a = AC || {};
   if (NOME[a.l] && a.l !== e.l) { e.l = a.l; salvarMeus(); }
   quem = e.l; document.body.className = e.l; document.title = 'Carnê digital';
   const nome = e.l === 'loja' ? S.cli.nome : produto(S) || T.loja.nome; if (e.nome !== nome) { e.nome = nome; salvarMeus(); }
-  pintar([e.l, qual, meus.map(m => m.nome)].join(), () => { const x = pedacos(); return `<span class="via">Você é o ${NOME[e.l]}</span><h1>Carnê de ${esc(S.cli.nome)}</h1><p class="sub">${esc(T.loja.nome)}</p>
+  pintar([e.l, qual, meus.map(m => m.nome), offline, primeira, soCopia() && visto, podeGuardar()].join(), () => { const x = pedacos(); return `${faixaCopia()}<span class="via">Você é o ${NOME[e.l]}</span><h1>Carnê de ${esc(S.cli.nome)}</h1><p class="sub">${esc(T.loja.nome)}</p>
 ${meus.length > 1 ? `<div class="escolha">${meus.map((m, i) => `<button type="button" data-a="trocarCarne" data-p="${i}" aria-pressed="${i === qual}">${esc(m.nome || 'Carnê ' + (i + 1))}</button>`).join('')}</div>` : ''}
 ${S.cfg.merc ? `<p class="compra">${esc(S.cfg.merc)}</p>` : ''}
-${a.falta ? `<div class="nota"><b>Falta o ${NOME[a.falta]} entrar. Quem controla o carnê manda o convite dele.</b>${a.trocar ? `<div class="botoes"><button type="button" class="bt fora" data-a="trocarLado">Escolhi errado, eu sou o ${NOME[a.falta]}</button></div>` : ''}</div>` : ''}
+${a.falta ? `<div class="nota"><b>Falta o ${NOME[a.falta]} entrar. Quem controla o carnê manda o convite dele.</b>${a.trocar && !soCopia() ? `<div class="botoes"><button type="button" class="bt fora" data-a="trocarLado">Escolhi errado, eu sou o ${NOME[a.falta]}</button></div>` : ''}</div>` : ''}
 ${x.saldo}${x.folha}${x.lista}${x.hist}
+<div class="guardar"><p>${podeGuardar() ? 'Este celular guarda uma cópia do carnê para abrir sem internet. Celular emprestado? Não guarde.' : 'Este celular não guarda cópia. Sem internet, o carnê não abre.'}</p><button type="button" class="bt fora" data-a="guardarAqui">${podeGuardar() ? 'Não guardar neste celular' : 'Guardar cópia neste celular'}</button></div>
 <footer>Controle entre dono e cliente. Não é documento fiscal e não calcula juros nem multa. Perdeu ou trocou de celular? Peça a quem controla o carnê para desligar o antigo e mandar um convite novo.</footer>`; });
 }
 function abrirMeu(i) {
-  qual = i; const e = meus[i]; quem = e.l; credencial = { d: e.d }; COPIA = 'carne3_' + e.d.slice(0, 12);
-  eventos = null; AC = null; primeira = true; ultimo = ''; redesenhar = telaLado;
-  const g = guarda.ler(COPIA);
-  if (g && g.eventos && g.eventos.length) { eventos = g.eventos; visto = g.visto; AC = g.ac; try { telaLado(); } catch (x) { guarda.tirar(COPIA); eventos = null; } }
+  qual = i; const e = meus[i]; quem = e.l; credencial = { d: e.d }; COPIA = ''; // a cópia é feita aqui, com o mínimo (guardarCopia)
+  eventos = null; AC = null; primeira = true; ultimo = ''; redesenhar = telaLado; offline = navigator.onLine === false; hoje = hojeAqui();
+  const g = lerCopia(e.d);
+  if (g) { eventos = g.eventos; visto = g.visto; AC = g.ac; try { telaLado(); } catch (x) { guarda.tirar(nomeCopia(e.d)); eventos = null; } }
   return atualizar();
 }
 function semConvite() { credencial = {}; aviso('Abra pelo convite', 'Use o link que você recebeu no WhatsApp. Se trocou de celular, peça um convite novo.'); }
@@ -603,7 +648,15 @@ function telaEscolha(r) {
     ? `<h1>Quem é você neste carnê?</h1><p class="sub" style="margin:10px 0 20px">Quem escolhe primeiro decide. A outra pessoa fica com o outro lado.</p><div class="lados"><button type="button" class="lado rosa" data-a="escolher" data-p="loja"><b>Sou o dono</b><span>${n('loja')}. Recebo os pagamentos.</span></button><button type="button" class="lado amarelo" data-a="escolher" data-p="cliente"><b>Sou o cliente</b><span>${n('cliente')}. Pago as parcelas.</span></button></div>`
     : `<h1>Você é o ${NOME[r.livres[0]]}</h1><p class="sub" style="margin:10px 0 20px">Este convite é só para este lado.</p><div class="lados"><button type="button" class="lado ${r.livres[0] === 'loja' ? 'rosa' : 'amarelo'}" data-a="escolher" data-p="${r.livres[0]}"><b>Entrar como ${NOME[r.livres[0]]}</b><span>${n(r.livres[0])}</span></button></div>`) + '<p class="erro" id="ee" role="alert" hidden></p>';
 }
+for (const k of ['pagar', 'cancelar', 'confirmar', 'recusar', 'desfazer']) { // janela que ficou aberta quando a internet caiu
+  const f = A[k]; A[k] = (...x) => soCopia() ? janela('Sem internet', '<p>Agora dá só para consultar. Quando a internet voltar, abra a parcela de novo.</p><div class="botoes"><button type="button" class="bt cheio" data-a="fechar">Entendi</button></div>') : f(...x);
+}
 Object.assign(A, {
+  guardarAqui() {
+    if (podeGuardar()) { guarda.por('carne3_sem', true); meus.forEach(m => guarda.tirar(nomeCopia(m.d))); }
+    else { guarda.tirar('carne3_sem'); if (!soCopia()) guardarCopia(credencial.d, eventos, AC); conferi = false; conferirOutros(); }
+    telaLado(); document.querySelector('[data-a=guardarAqui]')?.focus();
+  },
   voltarMeu() { conv = null; abrirMeu(qual); },
   trocarCarne(i) { abrirMeu(+i).then(() => document.querySelector(`[data-a=trocarCarne][data-p="${i}"]`)?.focus()); },
   async escolher(l, n, b) {
@@ -631,13 +684,13 @@ Object.assign(A, {
 });
 async function iniciarLado() {
   if (!API_URL) return aviso('Falta ligar o servidor', 'Cole a URL do Apps Script no arquivo config.js.');
-  meus = valem(guarda.ler('carne3'));
+  meus = valem(guarda.ler('carne3')); limparCopias();
   semAcesso = r => { // desligado no modo adm: apaga tudo deste carnê no aparelho
-    guarda.tirar(COPIA); tirados[meus[qual].d] = 1; meus.splice(qual, 1); salvarMeus(); eventos = null; AC = null; credencial = {}; fechar();
-    aviso('Acesso desligado', (r && r.erro) || 'Peça um convite novo.');
+    guarda.tirar(nomeCopia(meus[qual].d)); tirados[meus[qual].d] = 1; meus.splice(qual, 1); salvarMeus(); eventos = null; AC = null; credencial = {}; fechar();
+    aviso('Acesso desligado', (r && r.erro) || 'Peça um convite novo.'); conferirOutros();
     if (meus.length) $('app').insertAdjacentHTML('beforeend', '<div class="botoes"><button type="button" class="bt fora" data-a="outroMeu">Ver meu outro carnê</button></div>');
   };
-  A.outroMeu = () => abrirMeu(0);
+  A.outroMeu = () => meus.length ? abrirMeu(0) : semConvite();
   const p = guarda.ler('carne3_conv');
   if (p && p.d) { // entrada que ficou pela metade
     const r = await pedir({ acao: 'escolher', k: p.k, cod: p.cod, l: p.l, d: p.d });
