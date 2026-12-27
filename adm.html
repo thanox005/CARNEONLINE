@@ -177,7 +177,7 @@ div.item{cursor:default}
 .lemb{padding:0 12px 0 0;cursor:default}
 .lemb .quem{flex:1;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:10px 0 10px 14px;min-height:62px;cursor:pointer;border-radius:8px}
 .lemb .bt{width:auto;flex:none;min-height:48px;max-width:42%}
-.jaFoi{background:#fff3c4;border-radius:8px;padding:10px 12px}
+.jaFoi{background:#fff3c4;border-radius:8px;padding:10px 12px;margin:0 0 12px}.jaFoi p{margin:0 0 8px}.jaFoi .bt{min-height:48px}
 
 .semana{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--papel);color:var(--tinta);border-radius:8px;padding:12px 14px;margin:0 0 12px}
 .semana small{display:block;font-size:15px}.semana b{font-size:22px;line-height:1.2}.semana .bt{width:auto;min-height:48px}
@@ -678,7 +678,7 @@ function telaAdm() {
   if ((tela.v === 'cliente' && (!T.cli[tela.id] || T.cli[tela.id].fora)) || (tela.v === 'carne' && !T.car[tela.id])) tela = { v: 'clientes' };
   if (tela.v === 'carne') S = T.car[tela.id];
   const aba = tela.v === 'cliente' || tela.v === 'carne' ? 'clientes' : tela.v, foco = document.activeElement?.id === 'busca';
-  pintar([tela.v, tela.id, mes, diasAviso(), JSON.stringify(feitosHoje())].join(), () => `<div class="topoLoja"><div><p class="sub">${esc(T.loja.nome)}</p></div></div>
+  pintar([tela.v, tela.id, mes, diasAviso(), JSON.stringify(feitosHoje()), !LEMB, offline && fila().length].join(), () => `<div class="topoLoja"><div><p class="sub">${esc(T.loja.nome)}</p></div></div>
 <nav class="abas" aria-label="Partes do painel">${[['inicio', 'Início'], ['clientes', 'Clientes'], ['recebidos', 'Recebidos'], ['loja', 'Ajustes']].map(a => `<button type="button" data-a="aba" data-p="${a[0]}" ${a[0] === aba ? 'aria-current="page"' : ''}>${a[1]}</button>`).join('')}</nav>${VISTAS[tela.v]()}`);
   if (foco && $('busca') && document.activeElement !== $('busca')) { $('busca').focus(); $('busca').setSelectionRange(filtro.length, filtro.length); }
 }
@@ -746,7 +746,7 @@ function fichaCarne(s, cli) {
 }
 
 /* ---------- login ---------- */
-function esquecer() { sessao.tirar(); credencial = {}; AC = null; eventos = null; T = S = null; primeira = true; tela = { v: 'inicio' }; filtro = mes = ''; }
+function esquecer() { sessao.tirar(); credencial = {}; AC = LEMB = null; eventos = null; T = S = null; primeira = true; tela = { v: 'inicio' }; filtro = mes = ''; }
 function telaLogin(msg) {
   document.body.className = 'loja painel'; document.title = 'Modo adm'; ultimo = '';
   $('app').innerHTML = `<form class="login" id="fLogin" novalidate><h1>Modo adm</h1><label for="usuario">Usuário</label><input id="usuario" name="username" autocomplete="username" autocapitalize="off" spellcheck="false"><label for="senha">Senha</label><div class="linhaSenha"><input id="senha" name="password" type="password" autocomplete="current-password"><button type="button" class="bt" data-a="verSenha">Mostrar</button></div><p class="erro" id="erroLogin" role="alert" ${msg ? '' : 'hidden'}>${esc(msg || '')}</p><div class="botoes" style="margin-top:20px"><button class="bt cheio" id="entra">Entrar</button></div></form>`;
@@ -772,7 +772,40 @@ function iniciarAdm() {
 /* ===== LEMBRETES (só no modo adm): lista de quem lembrar e textos prontos. Nada é enviado sozinho. ===== */
 const DIAS = [1, 3, 5, 7];
 const diasAviso = () => { const d = guarda.ler('carne_dias'); return DIAS.includes(d) ? d : 3; };
-const feitosHoje = () => { const g = guarda.ler('carne_lembrei'); return g && g.dia === hoje && g.c ? g.c : {}; }; // só o código do cliente e a hora: sem nome nem valor
+/* ---------- quem já foi lembrado hoje: fica na planilha, igual em todos os aparelhos ----------
+   LEMB = o que o servidor contou; null = o Codigo.gs ainda é o antigo, e aí a marca vale só neste aparelho.
+   fila = marcas que ainda não chegaram à planilha (sem internet ou Codigo.gs antigo). Só código do cliente e hora: sem nome nem valor */
+let LEMB = null, mandando = null; const minhas = new Set();
+const hm = t => { const d = new Date(t); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); };
+const fila = () => {
+  const v = guarda.ler('carne_lembrei'); let f = guarda.ler('carne_fila'); f = Array.isArray(f) ? f : [];
+  if (v) { // marcas feitas pela versão anterior, hoje
+    guarda.tirar('carne_lembrei');
+    if (v.dia === hoje && v.c) for (const c in v.c) { const t = Date.parse(hoje + 'T' + v.c[c] + ':00'); if (/^\w+$/.test(c) && t) f.push({ id: novoId(), cid: c, t, dia: hoje }); }
+    guarda.por('carne_fila', f);
+  }
+  return f.filter(x => x && x.dia === hoje && typeof x.cid === 'string' && x.t > 0);
+};
+const feitosHoje = () => { const r = Object.create(null); if (LEMB && LEMB.dia === hoje) for (const c in LEMB.c) r[c] = { h: LEMB.c[c][0], id: LEMB.c[c][1] }; fila().forEach(x => { r[x.cid] = { h: hm(x.t), id: x.id }; }); return r; };
+const tiraDaFila = id => guarda.por('carne_fila', fila().filter(x => x.id !== id));
+const receberBase = receber;
+receber = r => { receberBase(r); LEMB = r.lemb || null; conferirJanela(); mandarFila(); };
+function mandarFila() { // uma por vez; o que falhar por internet fica para a próxima atualização
+  if (mandando || !LEMB || !fila().length) return mandando;
+  return mandando = (async () => {
+    const cred = credencial;
+    for (let x; (x = fila()[0]);) {
+      const r = await pedir({ acao: 'lembrar', id: x.id, cid: x.cid, min: Math.max(0, Math.round((Date.now() - x.t) / 6e4)) });
+      if (cred !== credencial) break;
+      if (r.codigo === 'login') { semAcesso(r); break; }
+      if (!r.ok && r.codigo !== 'regra') { if (r.codigo === 'rede') offline = true; break; }
+      tiraDaFila(x.id); if (r.lemb) LEMB = r.lemb;
+      if (fila().some(y => y.id === x.id)) break; // memória do aparelho cheia: não insiste sem parar
+      if (r.antes && x.novo && lembrando && lembrando.cli.cid === x.cid) lembrando.antes = r.antes;
+      conferirJanela();
+    }
+  })().finally(() => { mandando = null; if (eventos && T) telaAdm(); });
+}
 function aLembrar(n) { // uma linha por cliente, com todas as parcelas dele que já venceram ou vencem em até n dias
   const m = {}, r = [];
   T.carnes.forEach(s => { if (!s.arq && s.cli && !s.cli.fora) s.ps.forEach(p => {
@@ -789,10 +822,10 @@ function resumoSemana(n) { // hoje e os próximos 7 dias, com as mesmas regras d
   return `<div class="semana" id="semana"><div><small>Vencem até ${semana(ate)}, ${dataBR(ate).slice(0, 5)}</small><b>${its.length ? qtd(its.length, 'parcela', 'parcelas') + ': ' + brl(totalDe(its)) : 'Nenhuma parcela'}</b></div>${its.length && n < 7 ? '<button type="button" class="bt" data-a="dias" data-p="7">Ver a semana</button>' : ''}</div>`;
 }
 function quadroLembrar() {
-  const n = diasAviso(), l = aLembrar(n), f = feitosHoje();
-  const linha = x => { const [s, p] = x.it[0], um = x.it.length === 1, ja = f[x.cli.cid]; return `<div class="item lemb"><button type="button" class="quem" data-a="${um ? 'verCarne' : 'verCliente'}" data-p="${um ? s.id : x.cli.cid}"><b>${esc(x.cli.nome)}</b><small>${um ? `Parcela ${p.p}/${s.cfg.n}${produto(s) ? ', ' + esc(produto(s)) : ''}` : x.it.length + ' parcelas'}: ${brl(totalDe(x.it))}</small><small class="${x.d <= 0 ? 'tarde' : ''}">${quando(x.d)}${um ? '' : ' a mais antiga'}</small></button><button type="button" class="bt ${ja ? '' : 'cheio'}" data-a="lembrarCliente" data-p="${x.cli.cid}" aria-label="Lembrar ${esc(x.cli.nome)}${ja ? ', já lembrado hoje' : ''}">${ja ? 'Lembrado ' + esc(ja) : 'Lembrar'}</button></div>`; };
+  const n = diasAviso(), l = aLembrar(n), f = feitosHoje(), presos = fila().length;
+  const linha = x => { const [s, p] = x.it[0], um = x.it.length === 1, ja = f[x.cli.cid]?.h; return `<div class="item lemb"><button type="button" class="quem" data-a="${um ? 'verCarne' : 'verCliente'}" data-p="${um ? s.id : x.cli.cid}"><b>${esc(x.cli.nome)}</b><small>${um ? `Parcela ${p.p}/${s.cfg.n}${produto(s) ? ', ' + esc(produto(s)) : ''}` : x.it.length + ' parcelas'}: ${brl(totalDe(x.it))}</small><small class="${x.d <= 0 ? 'tarde' : ''}">${quando(x.d)}${um ? '' : ' a mais antiga'}</small></button><button type="button" class="bt ${ja ? '' : 'cheio'}" data-a="lembrarCliente" data-p="${x.cli.cid}" aria-label="Lembrar ${esc(x.cli.nome)}${ja ? ', já lembrado hoje' : ''}">${ja ? 'Lembrado ' + esc(ja) : 'Lembrar'}</button></div>`; };
   const g = (t, a) => a.length ? `<h3>${t} (${a.length})</h3><div class="lista">${a.slice(0, 30).map(linha).join('')}</div>${a.length > 30 ? vazio('E mais ' + (a.length - 30) + '. Eles aparecem quando os primeiros forem resolvidos.') : ''}` : '';
-  return `<section class="grupo" id="lembrar"><h2>Quem lembrar${l.length ? ' (' + l.length + ')' : ''}</h2>${resumoSemana(n)}<div class="escolha dias" role="group" aria-label="Avisar quantos dias antes"><span>Avisar antes</span>${DIAS.map(d => `<button type="button" data-a="dias" data-p="${d}" aria-pressed="${d === n}">${qtd(d, 'dia', 'dias')}</button>`).join('')}</div>${g('Atrasadas', l.filter(x => x.d < 0)) + g('Vencem hoje', l.filter(x => x.d === 0)) + g(n === 1 ? 'Vencem amanhã' : 'Vencem em até ' + n + ' dias', l.filter(x => x.d > 0)) || vazio(n === 1 ? 'Ninguém para lembrar. Nada em atraso e nada vence até amanhã.' : 'Ninguém para lembrar. Nada em atraso e nada vence em ' + n + ' dias.')}</section>`;
+  return `<section class="grupo" id="lembrar"><h2>Quem lembrar${l.length ? ' (' + l.length + ')' : ''}</h2>${resumoSemana(n)}${!LEMB && !offline ? '<p class="nota2" id="soAqui">O "Lembrado" vale só neste aparelho. Para valer em todos, atualize o Codigo.gs na planilha.</p>' : presos && offline ? `<p class="nota2" id="soAqui">${presos === 1 ? '1 marca espera' : presos + ' marcas esperam'} a internet para aparecer nos outros aparelhos.</p>` : ''}<div class="escolha dias" role="group" aria-label="Avisar quantos dias antes"><span>Avisar antes</span>${DIAS.map(d => `<button type="button" data-a="dias" data-p="${d}" aria-pressed="${d === n}">${qtd(d, 'dia', 'dias')}</button>`).join('')}</div>${g('Atrasadas', l.filter(x => x.d < 0)) + g('Vencem hoje', l.filter(x => x.d === 0)) + g(n === 1 ? 'Vencem amanhã' : 'Vencem em até ' + n + ' dias', l.filter(x => x.d > 0)) || vazio(n === 1 ? 'Ninguém para lembrar. Nada em atraso e nada vence até amanhã.' : 'Ninguém para lembrar. Nada em atraso e nada vence em ' + n + ' dias.')}</section>`;
 }
 /* ---------- os textos: 3 jeitos, cada um muda antes do vencimento, no dia e depois ---------- */
 const JEITOS = ['Curto', 'Conversa', 'Completo'];
@@ -812,8 +845,22 @@ function textoLembrete(cli, it, j) {
 }
 let lembrando = null; // a quem é o lembrete da janela aberta
 function janelaLembrete(cli, it, j) {
-  j = JEITOS[j] ? j : 0; lembrando = { cli, it }; guarda.por('carne_jeito', j); const ja = feitosHoje()[cli.cid];
-  janela('Lembrar ' + cli.nome, `${ja ? `<p class="jaFoi"><b>Você já abriu um lembrete para este cliente hoje, às ${esc(ja)}.</b> Confira antes de mandar outro.</p>` : ''}<fieldset><legend>Jeito do texto</legend><div class="formas">${JEITOS.map((t, i) => `<label><input type="radio" name="jeito" value="${i}" ${i === j ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>${blocoZap(textoLembrete(cli, it, j), ja ? 'Abrir outro lembrete no WhatsApp' : 'Abrir no WhatsApp', cli.fone)}`);
+  j = JEITOS[j] ? j : 0; const velha = lembrando && lembrando.cli.cid === cli.cid ? lembrando : null; lembrando = { cli, it }; guarda.por('carne_jeito', j);
+  const f = feitosHoje()[cli.cid], ja = f?.h; lembrando.ja = velha && velha.ja && velha.ja.id === f?.id ? velha.ja : f; lembrando.antes = velha ? velha.antes : ''; // trocar o jeito do texto não apaga o recado
+  janela('Lembrar ' + cli.nome, `<div id="jaFoi" role="status"></div><fieldset><legend>Jeito do texto</legend><div class="formas">${JEITOS.map((t, i) => `<label><input type="radio" name="jeito" value="${i}" ${i === j ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>${blocoZap(textoLembrete(cli, it, j), ja ? 'Abrir outro lembrete no WhatsApp' : 'Abrir no WhatsApp', cli.fone)}`);
+  desenharJa();
+}
+const naJanela = () => !!lembrando && !$('veu').hidden && !!$('jaFoi');
+function desenharJa() { // o recado no alto da janela, com a saída para quem marcou sem enviar
+  const f = lembrando.ja, a = lembrando.antes; if (!naJanela()) return;
+  const outro = a || (f && f.outro ? f.h : '');
+  $('jaFoi').innerHTML = !f ? '' : `<div class="jaFoi"><p>${outro ? `<b>Outro aparelho lembrou este cliente às ${esc(outro)}.</b> Se a mensagem ainda não foi, não envie de novo.` : f.agora ? `<b>Marcado como lembrado às ${esc(f.h)}.</b>` : `<b>Este cliente já foi lembrado hoje, às ${esc(f.h)}.</b> Confira antes de mandar outro.`}</p><button type="button" class="bt" data-a="desmarcar" data-r="${esc(f.id)}">Não foi enviado: desmarcar</button></div>`;
+}
+function conferirJanela() { // chegou novidade da planilha com a janela aberta
+  if (!naJanela()) return;
+  const f = feitosHoje()[lembrando.cli.cid], v = lembrando.ja;
+  if (f?.id !== v?.id) lembrando.ja = f && { ...f, outro: !minhas.has(f.id) }; else if (f && v.h !== f.h) v.h = f.h; else if (!lembrando.antes) return;
+  desenharJa();
 }
 document.addEventListener('change', e => {
   if (e.target.name !== 'jeito' || !lembrando) return;
@@ -821,13 +868,25 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('click', e => { // conta como lembrado quando abre o WhatsApp ou copia o texto
   if (!lembrando || $('veu').hidden || !$('janela').querySelector('[name=jeito]') || !e.target.closest?.('#zap, [data-a=copiarMsg]')) return;
-  const d = new Date(), c = feitosHoje(); c[lembrando.cli.cid] = ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
-  guarda.por('carne_lembrei', { dia: hoje, c }); ultimo = ''; if (eventos && T) telaAdm();
+  const cid = lembrando.cli.cid, v = lembrando.ja; if (v && v.agora) return; // WhatsApp e copiar na mesma janela contam uma vez
+  const x = { id: novoId(), cid, t: Date.now(), dia: hoje }; if (!v) x.novo = 1;
+  minhas.add(x.id); guarda.por('carne_fila', fila().concat(x)); lembrando.ja = { h: hm(x.t), id: x.id, agora: 1 }; lembrando.antes = '';
+  desenharJa(); mandarFila(); if (eventos && T) telaAdm();
 });
 Object.assign(A, {
   dias(d) { guarda.por('carne_dias', +d); telaAdm(); document.querySelector(`[data-a=dias][data-p="${d}"]`)?.focus(); },
-  lembrarCliente(cid) { const x = aLembrar(diasAviso()).find(y => y.cli.cid === cid); if (x) janelaLembrete(x.cli, x.it, guarda.ler('carne_jeito')); else telaAdm(); },
-  lembrar(n) { janelaLembrete(S.cli, [[S, P(n)]], guarda.ler('carne_jeito')); }
+  lembrarCliente(cid) { const x = aLembrar(diasAviso()).find(y => y.cli.cid === cid); if (x) { lembrando = null; janelaLembrete(x.cli, x.it, guarda.ler('carne_jeito')); atualizar(); } else telaAdm(); }, // confere na hora se outro aparelho já lembrou
+  lembrar(n) { lembrando = null; janelaLembrete(S.cli, [[S, P(n)]], guarda.ler('carne_jeito')); atualizar(); },
+  async desmarcar(n, id, b) {
+    const cid = lembrando.cli.cid; b.disabled = true; $('erro').hidden = true;
+    await mandando; // se a marca ainda está indo, espera chegar
+    let r = { ok: true };
+    if (fila().some(x => x.id === id)) tiraDaFila(id); else if (LEMB) { r = await pedir({ acao: 'lembrar', tira: true, id, cid }); if (r.codigo === 'login') return semAcesso(r); if (r.lemb) LEMB = r.lemb; }
+    if (eventos && T) telaAdm();
+    if (!naJanela() || lembrando.cli.cid !== cid) return;
+    if (!r.ok && !r.lemb) { b.disabled = false; return erro(r.codigo === 'rede' ? 'Sem conexão. Tente de novo para desmarcar.' : r.erro); }
+    lembrando.antes = ''; lembrando.ja = feitosHoje()[cid]; desenharJa(); if (!r.ok) erro(r.erro);
+  }
 });
 if (top !== self) $('app').textContent = 'Abra o carnê direto no navegador.'; else iniciarAdm();
 </script>
