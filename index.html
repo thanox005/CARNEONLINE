@@ -137,6 +137,19 @@ textarea{font:inherit;width:100%;min-height:84px;border:2px solid #8d9ac6;border
 .copia{position:sticky;top:0;z-index:5;background:#ffdf6b;color:var(--tinta);border-radius:8px;padding:12px 14px;margin:0 0 14px}.copia p{margin:4px 0 0}
 .guardar{margin:24px 0 0;padding:14px;border-radius:8px;background:rgba(255,255,255,.12)}.guardar p{margin:0 0 10px}
 .sinc:has(+.copia){background:none;color:#fff;justify-content:flex-end;padding-block:0}.sinc:has(+.copia) span{display:none}.sinc:has(+.copia) button{color:#fff}
+.prom{border-left:4px solid var(--tinta);padding-left:10px;margin:0 0 4px}
+.comoPix{margin:16px 0 0;padding-left:22px;display:grid;gap:6px}
+#pv{font-size:44px;margin:2px 0 6px}
+.previsto details{background:var(--papel);color:var(--tinta);border-radius:8px;margin-bottom:8px}
+.previsto summary{display:grid;grid-template-columns:1fr auto;gap:4px 12px;align-items:center;padding:12px 14px;min-height:56px;cursor:pointer;list-style:none}
+.previsto summary::-webkit-details-marker{display:none}
+.previsto summary small{display:block;opacity:.8}
+.previsto .trilho{grid-column:1/-1;height:8px;border-radius:8px;background:rgba(23,51,127,.14)}
+.previsto .trilho i{display:block;height:100%;border-radius:8px;background:#17337f}
+.previsto .dentro{padding:0 8px 8px;display:grid;gap:6px}
+.previsto summary::before{display:none!important}.previsto summary::after{content:none!important}
+.previsto summary>b{white-space:nowrap}
+.proxMes{width:100%;text-align:left;margin-bottom:24px}
 </style>
 </head>
 <body>
@@ -172,19 +185,22 @@ function maisMeses(d, k) { // dia 31 vira o último dia nos meses curtos
 function diasEntre(a, b) { return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 864e5); }
 
 
+function leve(e) { return e.tipo === 'promessa' || e.tipo === 'despromete'; } // só recado do cliente: não mexe em dinheiro nem trava quem está dando baixa
 function termos(c) { return [c.total, c.n, c.inicio].join('|'); }
 function montar(ev, hoje) { // ev: só os movimentos de UM carnê, em ordem
-  var cfg = null, revTermos = 0, pag = {}, avi = {}, revP = {}, arq = false, i, e;
+  var cfg = null, revTermos = 0, pag = {}, avi = {}, pro = {}, revP = {}, rev = 0, arq = false, i, e;
   for (i = 0; i < ev.length; i++) {
     e = ev[i];
-    if (e.tipo === 'ajuste') { if (!cfg || termos(cfg) !== termos(e.cfg)) revTermos = e.n; cfg = e.cfg; }
+    if (e.tipo === 'ajuste') { if (!cfg || termos(cfg) !== termos(e.cfg)) { revTermos = e.n; pro = {}; } cfg = e.cfg; }
     if (e.tipo === 'aviso') avi[e.id] = e;
     if (e.tipo === 'pagamento') { pag[e.id] = e; if (e.ref) delete avi[e.ref]; }
     if (e.tipo === 'recusa' || e.tipo === 'cancela') delete avi[e.ref];
     if (e.tipo === 'estorno') delete pag[e.ref];
     if (e.tipo === 'arquiva') arq = true;
     if (e.tipo === 'reabre') arq = false;
-    if (e.p) revP[e.p] = e.n;
+    if (e.tipo === 'promessa') pro[e.p] = e;
+    if (e.tipo === 'despromete') delete pro[e.p];
+    if (!leve(e)) { rev = e.n; if (e.p) revP[e.p] = e.n; }
   }
   var base = Math.floor(cfg.total / cfg.n), sobra = cfg.total - base * cfg.n;
   var ps = [], pago = 0, quitadas = 0, atrasado = 0, avisos = 0, prox = null, porP = {};
@@ -195,13 +211,13 @@ function montar(ev, hoje) { // ev: só os movimentos de UM carnê, em ordem
       if (pag[e.id]) { p.pagos.push(e); p.pago += e.v; }
       if (avi[e.id]) p.aviso = e;
     });
-    p.falta = p.valor - p.pago;
+    p.falta = p.valor - p.pago; p.prom = p.falta > 0 && !p.aviso && pro[i] || null;
     p.atraso = p.falta > 0 ? Math.max(0, diasEntre(p.venc, hoje)) : 0;
     pago += p.pago; if (p.falta <= 0) quitadas++; if (p.atraso) atrasado += p.falta; if (p.aviso) avisos++;
     if (!prox && p.falta > 0) prox = p;
     ps.push(p);
   }
-  return { cfg: cfg, ps: ps, pago: pago, falta: cfg.total - pago, quitadas: quitadas, atrasado: atrasado, avisos: avisos, prox: prox, rev: ev[ev.length - 1].n, ev: ev, arq: arq };
+  return { cfg: cfg, ps: ps, pago: pago, falta: cfg.total - pago, quitadas: quitadas, atrasado: atrasado, avisos: avisos, prox: prox, rev: rev, ev: ev, arq: arq };
 }
 function organizar(eventos, hoje) { // tudo: loja, clientes e carnês
   var ev = eventos.slice().sort(function (a, b) { return a.n - b.n; });
@@ -230,7 +246,7 @@ function executar(eventos, op, quem, hoje, agora, car) { // valida e cria UM mov
   op = op || {};
   if (!/^[\w-]{8,60}$/.test(String(op.id || ''))) return erro('Pedido inválido.');
   for (var i = 0; i < eventos.length; i++) if (eventos[i].id === op.id) return eventos[i].quem === quem ? { repetido: true } : erro('Pedido inválido.');
-  var permitido = { cliente: ['aviso', 'cancela'], loja: ['pagamento', 'recusa', 'estorno'], adm: ['pagamento', 'recusa', 'estorno', 'ajuste', 'arquiva', 'reabre', 'cliente', 'remove', 'loja'] }[quem] || [];
+  var permitido = { cliente: ['aviso', 'cancela', 'promessa', 'despromete'], loja: ['pagamento', 'recusa', 'estorno'], adm: ['pagamento', 'recusa', 'estorno', 'ajuste', 'arquiva', 'reabre', 'cliente', 'remove', 'loja'] }[quem] || [];
   if (permitido.indexOf(op.tipo) < 0) return erro(quem === 'cliente' ? 'Só o dono pode fazer isso.' : 'Só o modo adm pode fazer isso.');
   var t = organizar(eventos, hoje), e = { n: t.n + 1, id: op.id, t: agora, quem: quem, tipo: op.tipo }, k, d;
   var mudou = 'Outro aparelho mudou isto enquanto você editava. Feche e abra de novo.';
@@ -281,6 +297,16 @@ function executar(eventos, op, quem, hoje, agora, car) { // valida e cria UM mov
   if (!p) return erro('Parcela não encontrada.');
   if (op.rev !== p.rev) return erro('Esta parcela mudou no outro celular. Confira como ficou.', 'mudou');
   e.p = p.p;
+  if (leve(op)) { // "vou pagar dia X": o vencimento e o saldo não mudam
+    if (p.aviso) return erro('Você já avisou o pagamento desta parcela.');
+    if (p.falta <= 0) return erro('Esta parcela já está paga.');
+    if (op.tipo === 'despromete') return p.prom ? { ev: e } : erro('Esta parcela não tem dia marcado.');
+    if (!dataOk(op.d) || op.d < hoje) return erro('Escolha hoje ou um dia à frente.');
+    if (diasEntre(hoje, op.d) > 60) return erro('Escolha um dia até ' + dataBR(new Date(Date.parse(hoje + 'T00:00:00Z') + 60 * 864e5).toISOString().slice(0, 10)) + '.');
+    if (p.prom && p.prom.d === op.d) return erro('Este dia já está marcado.');
+    if (s.ev.filter(function (x) { return x.tipo === 'promessa' && x.p === p.p; }).length >= 10) return erro('O dia desta parcela já mudou muitas vezes. Fale com a loja.');
+    e.d = op.d; return { ev: e };
+  }
   if (op.tipo === 'recusa' || op.tipo === 'cancela') {
     if (!p.aviso || p.aviso.id !== op.ref) return erro('Este aviso já foi resolvido.');
     e.ref = op.ref; e.v = p.aviso.v; return { ev: e };
@@ -330,14 +356,14 @@ const hora = t => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '
 const semana = d => ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(d + 'T12:00:00Z').getUTCDay()];
 
 let quem = 'cliente', eventos = null, hoje = hojeAqui(), T = null, S = null, atual = '';
-let AC = null, credencial = {}, COPIA = '', offline = false, visto = 0, primeira = true, ocupado = false, buscando = false;
+let SV = 0, AC = null, credencial = {}, COPIA = '', offline = false, visto = 0, primeira = true, ocupado = false, buscando = false;
 let redesenhar = () => {}, semAcesso = () => {};
 
 /* ---------- conversa com o servidor ---------- */
 async function pedir(corpo) {
   const c = new AbortController(), rel = setTimeout(() => c.abort(), 30000);
   try {
-    const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...credencial, ...corpo }), signal: c.signal });
+    const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ v: 35, ...credencial, ...corpo }), signal: c.signal });
     return await r.json();
   } catch (e) { return { ok: false, codigo: 'rede', erro: 'Sem conexão agora. O que você digitou continua aqui: toque de novo quando a internet voltar.' }; }
   finally { clearTimeout(rel); }
@@ -348,6 +374,7 @@ function receber(r) { // junta só o que é novo; resposta velha nunca apaga a n
   else { const u = ultimoN(); eventos = eventos.concat(r.eventos.filter(e => e.n > u)); }
   hoje = r.hoje; primeira = false; offline = false; visto = Date.now();
   if (r.ac) AC = r.ac;
+  SV = r.v || 0; // Codigo.gs antigo não conhece o "vou pagar dia": o botão nem aparece
   if (COPIA) guarda.por(COPIA, { eventos, visto, ac: AC });
 }
 async function atualizar() {
@@ -368,6 +395,31 @@ async function enviar(op) {
   if (eventos) redesenhar();
   return r;
 }
+/* ---------- Pix copia e cola com o valor (padrão BR Code do Banco Central) ----------
+   Só gera quando a chave é reconhecida com certeza. Na dúvida, devolve null e a tela oferece só a chave. */
+function chavePix(t) { // -> { tipo, chave } ou null
+  t = String(t || '').trim(); const d = t.replace(/\D/g, ''), m = t.toUpperCase().replace(/[.\/\-\s]/g, '');
+  const dv = (s, pesos) => { const x = pesos.reduce((a, p, i) => a + p * (s.charCodeAt(i) - 48), 0) % 11; return x < 2 ? 0 : 11 - x; };
+  if (t.includes('@')) return t.length <= 77 && /^[^\s@,;<>()"]+@[^\s@,;<>()"]+\.[a-z]{2,}$/i.test(t) && /^[!-~]+$/.test(t) ? { tipo: 'e-mail', chave: t.toLowerCase() } : null;
+  if (/^[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}$/i.test(t)) return { tipo: 'chave aleatória', chave: t.toLowerCase().replace(/-/g, '').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5') };
+  if (/^[0-9A-Z]{12}\d\d$/.test(m) && !/^(.)\1+$/.test(m)) { // CNPJ, também o novo com letras
+    const p = [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]; if (dv(m, p) === +m[12] && dv(m, [6, ...p]) === +m[13]) return { tipo: 'CNPJ', chave: m };
+  }
+  if (!/^[+\d().\-\s]+$/.test(t)) return null;
+  const cel = x => /^[1-9]\d9\d{8}$/.test(x), fone = d.length === 13 && d.startsWith('55') && cel(d.slice(2)) ? d.slice(2) : d.length === 11 && cel(d) && !t.includes('+') ? d : '';
+  const cpf = d.length === 11 && !t.includes('+') && !/^(\d)\1+$/.test(d) && dv(d, [10, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[9] && dv(d, [11, 10, 9, 8, 7, 6, 5, 4, 3, 2]) === +d[10];
+  const jeitoFone = /[()+]/.test(t), jeitoCpf = /^\d{3}\.\d{3}\.\d{3}-\d\d$/.test(t);
+  if (fone && (jeitoFone || (!cpf && !jeitoCpf))) return { tipo: 'celular', chave: '+55' + fone };
+  if (cpf && (jeitoCpf || !fone)) return { tipo: 'CPF', chave: d };
+  return null; // serve como CPF e como celular: melhor não adivinhar
+}
+function crcPix(s) { let c = 0xFFFF; for (let i = 0; i < s.length; i++) { c ^= s.charCodeAt(i) << 8; for (let k = 0; k < 8; k++) c = c & 0x8000 ? (c << 1 ^ 0x1021) & 0xFFFF : c << 1 & 0xFFFF; } return c.toString(16).toUpperCase().padStart(4, '0'); }
+function codigoPix(chave, nome, cent) {
+  const k = chavePix(chave); if (!k || !(cent > 0)) return null;
+  const c = (id, v) => id + ('0' + v.length).slice(-2) + v, n = String(nome || '').normalize('NFD').replace(/[^\x20-\x7e]/g, '').replace(/[^A-Za-z0-9 .&-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 25).trim() || 'RECEBEDOR';
+  const v = ('00' + cent).slice(-Math.max(3, String(cent).length)), s = c('00', '01') + c('26', c('00', 'br.gov.bcb.pix') + c('01', k.chave)) + c('52', '0000') + c('53', '986') + c('54', v.slice(0, -2) + '.' + v.slice(-2)) + c('58', 'BR') + c('59', n) + c('60', 'BRASIL') + c('62', c('05', '***')) + '6304';
+  return s + crcPix(s);
+}
 /* ---------- mensagens do WhatsApp ---------- */
 const SITE = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 const linkDe = () => '\n\nVer o carnê: ' + SITE(); // endereço sem segredo: só abre em celular que já entrou
@@ -380,6 +432,7 @@ function resumoParcelas(c) {
 }
 const MSG = {
   aviso: e => 'Oi! Paguei a ' + par(e.p) + ' do meu carnê: ' + brl(e.v) + ' em ' + dataBR(e.d) + ' (' + e.f + ').\nPode confirmar no carnê?',
+  promessa: e => 'Oi! Vou pagar a ' + par(e.p) + ' do meu carnê ' + (e.d === hoje ? 'hoje, ' : 'no dia ') + dataBR(e.d) + ' (' + semana(e.d) + '): ' + brl(P(e.p).falta) + '.',
   pagamento: e => '*Pagamento recebido*\n' + S.cli.nome + ', ' + par(e.p) + ': ' + brl(e.v) + ' em ' + dataBR(e.d) + ' (' + e.f + ')\n' +
     (S.falta > 0 ? resto() + '\nPróximo vencimento: ' + dataBR(S.prox.venc) + ', ' + brl(S.prox.falta) : '*Carnê quitado!* Obrigado.') + '\n' + T.loja.nome + linkDe(S.cli),
   recusa: e => 'Oi, ' + S.cli.nome + '. Ainda não localizei o pagamento da ' + par(e.p) + ' (' + brl(e.v) + '). Pode me mandar o comprovante?' + linkDe(S.cli),
@@ -400,15 +453,16 @@ const situacao = p => p.falta <= 0 ? '<span class="selo">PAGO</span>'
   : p.atraso ? `<span class="tag tarde">Atrasada ${p.atraso} ${p.atraso === 1 ? 'dia' : 'dias'}</span>`
   : p.venc === hoje ? '<span class="tag tarde">Vence hoje</span>'
   : p.pago ? '<span class="tag">Falta uma parte</span>' : '<span class="tag">A vencer</span>';
+const prometeu = p => !p.prom || S.arq ? '' : `<p class="prom">${quem === 'cliente' ? (p.prom.d < hoje ? 'Você marcou de pagar em ' : 'Você disse que paga ') : `<b>${esc(S.cli.nome)}</b> disse que ${p.prom.d < hoje ? 'pagaria em ' : 'paga '}`}${p.prom.d === hoje ? 'hoje' : (p.prom.d < hoje ? '' : semana(p.prom.d) + ', ') + dataBR(p.prom.d)}.</p>`;
 function acoes(p) { // botões que esta via pode usar nesta parcela
   if (p.falta <= 0 || S.arq) return '';
   const b = (a, t, c = '') => `<button type="button" class="bt ${c}" data-a="${a}" data-p="${p.p}">${t}</button>`;
   if (quem !== 'cliente') return p.aviso
     ? `<p><b>${esc(S.cli.nome)}</b> avisou: ${brl(p.aviso.v)} em ${dataBR(p.aviso.d)}, ${esc(p.aviso.f)}.</p>` + b('confirmar', 'Confirmar recebimento', 'cheio') + b('recusar', 'Não recebi', 'risco')
-    : b('pagar', 'Receber pagamento', 'cheio') + b('lembrar', 'Lembrar no WhatsApp');
+    : prometeu(p) + b('pagar', 'Receber pagamento', 'cheio') + b('lembrar', 'Lembrar no WhatsApp');
   return p.aviso
     ? `<p>Você avisou ${brl(p.aviso.v)}. Falta a loja confirmar.</p>` + b('reavisar', 'Avisar no WhatsApp', 'cheio') + b('cancelar', 'Cancelar aviso')
-    : b('pagar', 'Já paguei', 'cheio') + (T.loja.pix ? b('pix', 'Copiar chave Pix') : '');
+    : prometeu(p) + b('pagar', 'Já paguei', 'cheio') + (T.loja.pix ? codigoPix(T.loja.pix, T.loja.nome, p.falta) ? b('pixValor', 'Pagar com Pix') : b('pix', 'Copiar chave Pix') : '') + (SV >= 35 ? b('promete', p.prom ? 'Mudar o dia marcado' : 'Vou pagar dia…') : '');
 }
 function pedacos() { // partes do carnê aberto (S), iguais nas duas vias
   const c = S.cfg, x = S.avisos ? S.ps.find(p => p.aviso) : S.prox;
@@ -421,7 +475,7 @@ ${S.atrasado && !S.arq ? `<p class="nota">Em atraso: ${brl(S.atrasado)}</p>` : '
     folha: S.arq ? '<section class="folha grande"><div class="corpo"><b>Carnê encerrado</b><p>Está fora das contas. O histórico continua guardado.</p></div></section>'
       : x ? `<section class="folha grande"><div class="canhoto"><span class="num">${x.p}</span><span>de ${c.n}</span></div><div class="corpo"><p>${x.atraso ? `<span class="tarde">Venceu em ${dataBR(x.venc)}</span>` : x.venc === hoje ? '<span class="tarde">Vence hoje</span>' : `Vence ${semana(x.venc)}, ${dataBR(x.venc)}`}</p><p class="num v">${brl(x.falta)}</p>${x.pago ? `<p>Já pagou ${brl(x.pago)} desta parcela.</p>` : ''}<div class="botoes">${acoes(x)}</div></div></section>`
       : `<section class="folha grande"><div class="corpo"><span class="selo g">QUITADO</span><p>${c.n === 1 ? 'A parcela está paga' : 'As ' + c.n + ' parcelas estão pagas'}. Total: ${brl(c.total)}.</p></div></section>`,
-    lista: `<h2>Todas as parcelas</h2><div class="lista">${S.ps.map(p => `<button type="button" class="folha ${p.falta <= 0 ? 'paga' : ''}" data-a="abrir" data-p="${p.p}"><span class="canhoto"><span class="num">${p.p}</span></span><span class="corpo"><span><b>${brl(p.falta > 0 ? p.falta : p.valor)}</b><small>${p.falta <= 0 ? 'Paga em ' + dataBR(p.pagos.map(e => e.d).sort().pop()) : dataBR(p.venc)}</small></span>${situacao(p)}</span></button>`).join('')}</div>`,
+    lista: `<h2>Todas as parcelas</h2><div class="lista">${S.ps.map(p => `<button type="button" class="folha ${p.falta <= 0 ? 'paga' : ''}" data-a="abrir" data-p="${p.p}"><span class="canhoto"><span class="num">${p.p}</span></span><span class="corpo"><span><b>${brl(p.falta > 0 ? p.falta : p.valor)}</b><small>${p.falta <= 0 ? 'Paga em ' + dataBR(p.pagos.map(e => e.d).sort().pop()) : dataBR(p.venc)}</small>${p.prom && !S.arq ? `<small>${p.prom.d < hoje ? 'Marcou ' : 'Paga dia '}${dataBR(p.prom.d).slice(0, 5)}</small>` : ''}</span>${situacao(p)}</span></button>`).join('')}</div>`,
     hist: `<details id="hist"><summary>Histórico</summary><ul class="hist">${S.ev.slice().reverse().map(e => `<li>${esc(historia(e))}<small>${esc(hora(e.t))}</small></li>`).join('')}</ul></details>`
   };
 }
@@ -429,6 +483,8 @@ function historia(e) {
   const C = S.cli.nome, L = e.quem === 'adm' ? 'Adm' : T.loja.nome, P = 'parcela ' + e.p, X = e.l === 'loja' ? 'dono' : 'cliente';
   if (e.tipo === 'entrou') return `Um celular entrou como ${X}`;
   if (e.tipo === 'saiu') return `Adm desconectou o celular do ${X}`;
+  if (e.tipo === 'promessa') return `${C} disse que paga a ${P} em ${dataBR(e.d)}`;
+  if (e.tipo === 'despromete') return `${C} tirou o dia marcado da ${P}`;
   if (e.tipo === 'trocou') return `O celular trocou de lado: agora é o ${X}`;
   return e.tipo === 'aviso' ? `${C} avisou ${brl(e.v)} na ${P}` : e.tipo === 'pagamento' ? `${L} ${e.quem === 'adm' ? 'deu baixa de' : 'recebeu'} ${brl(e.v)} na ${P} (${e.f})`
     : e.tipo === 'recusa' ? `${L} não localizou ${brl(e.v)} da ${P}` : e.tipo === 'cancela' ? `${C} cancelou o aviso da ${P}`
@@ -519,7 +575,23 @@ const A = { // o que cada botão faz
   },
   reavisar(n) { janela('Avisar a loja', blocoZap(MSG.aviso(P(n).aviso), 'Enviar no WhatsApp')); },
   copiarMsg(n, r, b) { copiar($('msg').textContent, b); },
-  pix(n, r, b) { copiar(T.loja.pix, b); }
+  pix(n, r, b) { copiar(T.loja.pix, b); },
+  pixValor(n) {
+    const p = P(n), k = chavePix(T.loja.pix), cod = codigoPix(T.loja.pix, T.loja.nome, p.falta); if (!cod) return A.abrir(n);
+    janela('Pagar com Pix', `<p>Parcela ${p.p} de ${S.cfg.n}</p><p class="num v" id="pv">${brl(p.falta)}</p><p>Para <b>${esc(T.loja.nome)}</b><br>Chave (${k.tipo}): ${esc(T.loja.pix)}</p><div class="botoes"><button type="button" class="bt cheio" data-a="copiarPix" data-p="${n}" data-r="${esc(cod)}">Copiar Pix com o valor</button></div><ol class="comoPix"><li>No app do banco, abra <b>Pix copia e cola</b> e cole.</li><li>Confira o <b>nome</b> e o <b>valor</b> antes de confirmar.</li><li>Volte aqui e toque em <b>Já paguei</b>.</li></ol><div class="botoes"><button type="button" class="bt" data-a="pagar" data-p="${n}">Já paguei</button><button type="button" class="bt" data-a="pix">O banco não aceitou? Copiar só a chave</button></div>`);
+    atualizar();
+  },
+  copiarPix(n, cod, b) { // o carnê pode ter mudado com a janela aberta: nunca copia valor ou chave velha
+    const p = P(n), agora = p && !p.aviso && !S.arq ? codigoPix(T.loja.pix, T.loja.nome, p.falta) : null;
+    if (agora === cod) return copiar(cod, b);
+    if (agora) { A.pixValor(n); erro('O valor ou a chave mudou agora. Confira e copie de novo.'); } else A.abrir(n);
+  },
+  promete(n) {
+    const p = P(n), c = S.id; opId = novoId(); const ate = new Date(Date.parse(hoje + 'T00:00:00Z') + 60 * 864e5).toISOString().slice(0, 10);
+    janela(`Quando você paga a parcela ${p.p}?`, `<form id="fq" novalidate><p>${brl(p.falta)}, ${p.atraso ? 'venceu' : 'vence'} em ${dataBR(p.venc)}</p><label for="qd">Vou pagar no dia</label><input id="qd" type="date" min="${hoje}" max="${ate}" value="${p.prom && p.prom.d >= hoje ? p.prom.d : ''}"><p class="dica">A loja vê o dia que você marcou. O vencimento não muda.</p><div class="botoes" style="margin-top:20px"><button class="bt cheio" id="qok">Avisar a loja</button>${p.prom ? '<button type="button" class="bt" id="qtira">Tirar o dia marcado</button>' : ''}</div></form>`);
+    $('fq').onsubmit = ev => { ev.preventDefault(); if (!dataOk($('qd').value)) return erro('Escolha o dia.'); gravar($('qok'), { tipo: 'promessa', c, p: +n, rev: p.rev, d: $('qd').value }, e => janela('Dia marcado', `<p>A loja já vê que você paga ${e.d === hoje ? 'hoje' : 'em ' + dataBR(e.d)}.</p>` + blocoZap(MSG.promessa(e), 'Avisar no WhatsApp'))); };
+    if ($('qtira')) $('qtira').onclick = () => { opId = novoId(); gravar($('qtira'), { tipo: 'despromete', c, p: +n, rev: p.rev }, () => fechar()); };
+  }
 };
 function pergunta(t, x, sim, op, fim, cor = 'risco cheio') {
   opId = novoId();
@@ -648,7 +720,7 @@ function telaEscolha(r) {
     ? `<h1>Quem é você neste carnê?</h1><p class="sub" style="margin:10px 0 20px">Quem escolhe primeiro decide. A outra pessoa fica com o outro lado.</p><div class="lados"><button type="button" class="lado rosa" data-a="escolher" data-p="loja"><b>Sou o dono</b><span>${n('loja')}. Recebo os pagamentos.</span></button><button type="button" class="lado amarelo" data-a="escolher" data-p="cliente"><b>Sou o cliente</b><span>${n('cliente')}. Pago as parcelas.</span></button></div>`
     : `<h1>Você é o ${NOME[r.livres[0]]}</h1><p class="sub" style="margin:10px 0 20px">Este convite é só para este lado.</p><div class="lados"><button type="button" class="lado ${r.livres[0] === 'loja' ? 'rosa' : 'amarelo'}" data-a="escolher" data-p="${r.livres[0]}"><b>Entrar como ${NOME[r.livres[0]]}</b><span>${n(r.livres[0])}</span></button></div>`) + '<p class="erro" id="ee" role="alert" hidden></p>';
 }
-for (const k of ['pagar', 'cancelar', 'confirmar', 'recusar', 'desfazer']) { // janela que ficou aberta quando a internet caiu
+for (const k of ['pagar', 'promete', 'pixValor', 'cancelar', 'confirmar', 'recusar', 'desfazer']) { // janela que ficou aberta quando a internet caiu
   const f = A[k]; A[k] = (...x) => soCopia() ? janela('Sem internet', '<p>Agora dá só para consultar. Quando a internet voltar, abra a parcela de novo.</p><div class="botoes"><button type="button" class="bt cheio" data-a="fechar">Entendi</button></div>') : f(...x);
 }
 Object.assign(A, {

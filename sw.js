@@ -1,7 +1,7 @@
 /* Guarda as duas páginas (só o desenho, nunca as dívidas) para abrir sem internet. Com internet, usa sempre a versão nova.
    Os apps do mesmo endereço (github.io) dividem o cache, e outro app pode apagar o deste.
    Por isso há uma reserva num banco só do carnê (IndexedDB): se o cache sumir, o carnê abre pela reserva e se refaz. */
-const C = 'carne-v3.4', ITENS = ['./', 'adm.html', 'config.js'], ESPERA = 4000;
+const C = 'carne-v3.6', ITENS = ['./', 'adm.html', 'config.js'], ESPERA = 4000;
 function banco(modo, f) {
   return new Promise((ok, erro) => {
     const q = indexedDB.open('carne-paginas', 1);
