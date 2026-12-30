@@ -1,0 +1,32 @@
+{
+  "name": "Carnê digital",
+  "short_name": "Carnê",
+  "description": "As parcelas do seu carnê, com um toque.",
+  "lang": "pt-BR",
+  "dir": "ltr",
+  "start_url": "index.html",
+  "scope": "index.html",
+  "display": "standalone",
+  "background_color": "#17337f",
+  "theme_color": "#17337f",
+  "icons": [
+    {
+      "src": "icone-cliente-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone-cliente-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icone-cliente-borda.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

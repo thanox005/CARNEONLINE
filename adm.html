@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Modo adm</title>
 <meta name="description" content="Entrada restrita.">
@@ -11,6 +11,10 @@
 <meta name="theme-color" content="#17337f">
 <meta property="og:title" content="Modo adm">
 <meta property="og:description" content="Entrada restrita.">
+<script>try { const p = location.pathname.replace(/\/adm$/, '/adm.html'); if (p !== location.pathname) history.replaceState(null, '', p + location.search + location.hash); } catch (e) {} // o app instalado só reconhece este endereço</script>
+<link rel="manifest" href="app-loja.json">
+<link rel="apple-touch-icon" href="icone-loja-iphone.png">
+<meta name="apple-mobile-web-app-title" content="Carnê Loja">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2317337f'/%3E%3Crect x='10' y='18' width='44' height='28' rx='4' fill='%23ffdf6b'/%3E%3Cpath d='M22 18v28' stroke='%2317337f' stroke-width='2.5' stroke-dasharray='4 3'/%3E%3Cpath d='m31 32 5 5 10-11' fill='none' stroke='%23b3161b' stroke-width='5'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap">
 <style>
@@ -196,9 +200,16 @@ div.item{cursor:default}
 .proxMes{width:100%;text-align:left;margin-bottom:24px}
 .atalhos{display:grid;gap:8px;margin-bottom:24px}.atalhos .proxMes{margin-bottom:0}
 @media(max-width:350px){.lemb .bt{padding:8px 10px;font-size:15px}}
+.inst{display:flex;align-items:center;gap:12px;max-width:528px;margin:14px auto 0;width:calc(100% - 32px);background:var(--papel);color:var(--tinta);border-radius:8px;padding:8px 6px 8px 10px;line-height:1.25}
+.inst img{flex:none;width:44px;height:44px;border-radius:10px}.inst p{flex:1}.inst b{display:block}.inst small{font-size:15px;display:block}
+.inst .bt{flex:none;width:auto;min-height:44px;padding:6px 14px}.inst .nao{flex:none;border:0;background:none;color:var(--tinta);width:44px;height:44px;font-size:20px;cursor:pointer;margin-left:-8px}
+.semOferta .quero,html:not(.noApp) .soNoApp{display:none!important}
+@media(max-width:400px){.inst small{display:none}}@media(max-width:350px){.inst{gap:8px}}
+.centro:has(+.caixa){padding-bottom:0}
 </style>
 </head>
 <body>
+<aside id="inst" class="inst" aria-label="Instalar o app" hidden></aside>
 <main id="app"><p class="centro">Abrindo…</p></main>
 <div id="veu" class="veu" hidden><div class="janela" id="janela" role="dialog" aria-modal="true" aria-labelledby="jt" tabindex="-1"></div></div>
 <script src="config.js"></script>
@@ -557,12 +568,12 @@ let voltaFoco = null, empilhou = false, opId = '', aoVoltar = null, vigia = 0;
 function janela(t, html) {
   if ($('veu').hidden) { const d = document.activeElement?.dataset; voltaFoco = d ? { ...d } : null; try { history.pushState({ ...(history.state || {}), j: 1 }, ''); empilhou = true; } catch (e) {} }
   $('janela').innerHTML = `<div class="topo"><h2 id="jt">${esc(t)}</h2><button type="button" class="x" data-a="fechar" aria-label="Fechar">✕</button></div>${html}<p class="erro" id="erro" role="alert" hidden></p>`;
-  $('veu').hidden = false; $('app').inert = true; document.body.style.overflow = 'hidden'; $('janela').scrollTop = 0; $('janela').focus();
+  $('veu').hidden = false; $('app').inert = $('inst').inert = true; document.body.style.overflow = 'hidden'; $('janela').scrollTop = 0; $('janela').focus();
 }
 function esconder() {
   if ($('veu').hidden) return;
-  $('veu').hidden = true; $('janela').innerHTML = ''; opId = ''; $('app').inert = false; document.body.style.overflow = '';
-  if (voltaFoco?.a) [...document.querySelectorAll(`#app [data-a="${voltaFoco.a}"]`)].find(b => b.dataset.p === voltaFoco.p && b.dataset.r === voltaFoco.r)?.focus({ preventScroll: true });
+  $('veu').hidden = true; $('janela').innerHTML = ''; opId = ''; $('app').inert = $('inst').inert = false; document.body.style.overflow = '';
+  if (voltaFoco?.a) [...document.querySelectorAll(`#app [data-a="${voltaFoco.a}"],#inst [data-a="${voltaFoco.a}"]`)].find(b => b.dataset.p === voltaFoco.p && b.dataset.r === voltaFoco.r)?.focus({ preventScroll: true });
 }
 function fechar(depois) { // depois: o que fazer quando a janela já saiu do botão Voltar do celular
   depois = typeof depois === 'function' ? depois : null;
@@ -665,6 +676,44 @@ addEventListener('online', () => temAcesso() && atualizar());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && temAcesso()) atualizar(); });
 setInterval(() => { if (!document.hidden && !ocupado && temAcesso()) atualizar(); }, 25000);
 if (API_URL && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* ===== INSTALAR COMO APP =====
+   Android e PC: o navegador oferece (beforeinstallprompt) e o botão abre a janela dele. iPhone e Safari: só há o passo a passo.
+   No iPhone e no Safari do Mac, o app instalado não enxerga o que o navegador guardou: o cliente precisa entrar de novo, com convite. */
+const APP = 'loja', JA = 'carne_app_' + APP, DEPOIS = 'carne_appdepois_' + APP, DIAS_DEPOIS = 30, UA = navigator.userAgent;
+const IOS = /iP(hone|ad|od)/.test(UA) || /Macintosh/.test(UA) && navigator.maxTouchPoints > 1, MAC = !IOS && /Macintosh/.test(UA) && /Safari\//.test(UA) && !/Chrom|Edg|Firefox/.test(UA), ANDROID = /Android/.test(UA);
+let oferta = null;
+const separado = () => IOS || MAC;
+const noApp = () => navigator.standalone === true || ['standalone', 'minimal-ui', 'window-controls-overlay'].some(m => !!window.matchMedia?.(`(display-mode: ${m})`)?.matches);
+function faixaApp() { // só aparece para quem já está no carnê, e some quando está instalado
+  const app = noApp(), raiz = document.documentElement.classList, ja = app || guarda.ler(JA) === 1, d = Date.now() - guarda.ler(DEPOIS);
+  if (app && !separado() && guarda.ler(JA) !== 1) guarda.por(JA, 1); // Android e PC: a aba do navegador fica sabendo que já existe o app
+  raiz.toggle('noApp', app); raiz.toggle('semOferta', ja);
+  const f = $('inst'), mostra = !ja && !(d >= 0 && d < DIAS_DEPOIS * 864e5) && (oferta || separado() || ANDROID) && (APP === 'loja' || !!$('saldo'));
+  if (mostra && !f.firstChild) f.innerHTML = `<img src="icone-${APP}-192.png" alt="" width="44" height="44"><p><b>Usar como app</b><small>Abre com um toque</small></p><button type="button" class="bt cheio" data-a="instalar">Instalar</button><button type="button" class="nao" data-a="agoraNao" aria-label="Agora não">✕</button>`;
+  if (f.hidden === !!mostra) f.hidden = !mostra;
+}
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); oferta = e; guarda.tirar(JA); faixaApp(); }); // só chega quando ainda não está instalado
+addEventListener('appinstalled', () => { oferta = null; if (!separado()) guarda.por(JA, 1); faixaApp(); });
+new MutationObserver(faixaApp).observe($('app'), { childList: true });
+function comoInstalar() {
+  const li = l => `<ol class="comoPix">${l.map(x => `<li>${x}</li>`).join('')}</ol>`, dica = t => `<p class="dica">${t}</p>`, ok = '<div class="botoes"><button type="button" class="bt cheio" data-a="fechar">Entendi</button></div>', nome = APP === 'loja' ? 'Carnê Loja' : 'Carnê';
+  if (!separado()) return ANDROID
+    ? janela('Instalar no celular', li(['No Chrome, toque em <b>⋮</b>, no alto da tela.', 'Toque em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.', `Abra pelo ícone <b>${nome}</b>.`]) + dica('Não apareceu? Veja se o app já está na tela do celular.') + ok)
+    : janela('Instalar no computador', li(['Use o <b>Chrome</b> ou o <b>Edge</b>.', 'Clique no ícone de instalar, no fim da barra de endereço, ou procure <b>Instalar</b> no menu.']) + dica('Não apareceu? Veja se o app já está instalado.' + (APP === 'loja' || /Chrom/.test(UA) ? '' : ' Em outro navegador, você entra com um convite novo.')) + ok);
+  const onde = IOS ? 'iPhone' : 'Mac', por = IOS ? ['Toque em <b>Compartilhar</b> (quadrado com seta para cima). Se não aparecer, toque antes em <b>•••</b>.', 'Toque em <b>Adicionar à Tela de Início</b>. Se aparecer <b>Abrir como app web</b>, deixe ligado.'] : ['No menu do Safari, abra <b>Arquivo</b>.', 'Clique em <b>Adicionar ao Dock</b>.'];
+  if (APP === 'loja') return janela('Instalar no ' + onde, li([...por, 'Abra pelo ícone <b>Carnê Loja</b> e entre com usuário e senha.']) + ok);
+  if (conv) return janela('Instalar no ' + onde, '<p><b>Não digite o código aqui.</b> Ele só serve uma vez, e deve ser usado no app.</p>' + li(['Toque em <b>Copiar o convite</b>, aqui embaixo.', ...por, 'Abra pelo ícone <b>Carnê</b>, cole o convite e digite o código.']) + '<div class="botoes"><button type="button" class="bt cheio" data-a="copiarConvite">Copiar o convite</button></div>');
+  janela('Instalar no ' + onde, `<p><b>Você vai precisar de um convite novo.</b> No ${onde}, o app não enxerga o acesso que está no navegador.</p>` + li([...por, 'Peça o convite novo com a mensagem abaixo.', 'Abra pelo ícone <b>Carnê</b>, cole o convite e digite o código.']) + blocoZap(`Oi! Quero usar o carnê como app no ${onde}. Pode desconectar o meu celular do carnê e me mandar um convite novo?`, 'Pedir convite no WhatsApp', quem === 'cliente' ? T.loja.fone : '') + dica('O carnê para de abrir no navegador quando o acesso antigo for desconectado.'));
+}
+Object.assign(A, {
+  async instalar() {
+    if (!oferta) return comoInstalar();
+    const o = oferta; oferta = null; // cada oferta do navegador só serve uma vez
+    try { await o.prompt(); await o.userChoice; } catch (e) { comoInstalar(); }
+    faixaApp();
+  },
+  agoraNao() { guarda.por(DEPOIS, Date.now()); faixaApp(); }
+});
 /* ===== AÇÕES DE QUEM RECEBE (dono e adm) ===== */
 Object.assign(A, {
   confirmar(n) { const p = P(n); pergunta('Confirmar recebimento', `${brl(p.aviso.v)} da parcela ${p.p}, pago em ${dataBR(p.aviso.d)} (${p.aviso.f}). O dinheiro já chegou?`, 'Sim, dar baixa', { tipo: 'pagamento', c: S.id, p: p.p, rev: p.rev, ref: p.aviso.id }, pago, 'cheio'); },
@@ -769,7 +818,7 @@ ${l.length ? '<div class="lista">' + l.slice(0, 200).map(([s, e]) => `<button ty
   loja() {
     const L = T.loja;
     return `<h2>Quem recebe (dono)</h2><div class="lista"><div class="item"><span><small>Nome</small><b>${esc(L.nome)}</b></span></div><div class="item"><span><small>WhatsApp</small><b>${L.fone ? esc(foneBonito(L.fone)) : 'Não preenchido'}</b></span></div><div class="item"><span><small>Chave Pix</small><b>${L.pix ? esc(L.pix) : 'Não preenchida'}</b>${L.pix ? `<small id="tipoPix">${dizPix(L.pix)}</small>` : ''}</span></div></div>
-<div class="fila"><button type="button" class="bt papel" data-a="editarLoja">Editar dados</button></div><h2>Acesso</h2><p class="sub">Para trocar a senha, digite uma nova na aba Acesso da planilha e entre com ela.</p><div class="fila"><button type="button" class="bt fora" data-a="sair">Sair</button><button type="button" class="bt fora" data-a="sairTodos">Sair em todos os aparelhos</button></div>`;
+<div class="fila"><button type="button" class="bt papel" data-a="editarLoja">Editar dados</button></div><div class="quero"><h2>App</h2><p class="sub">Instale para abrir com um toque. Ao fechar, ele pede a senha de novo.</p><div class="fila"><button type="button" class="bt fora" data-a="instalar">Instalar como app</button></div></div><h2>Acesso</h2><p class="sub">Para trocar a senha, digite uma nova na aba Acesso da planilha e entre com ela.</p><div class="fila"><button type="button" class="bt fora" data-a="sair">Sair</button><button type="button" class="bt fora" data-a="sairTodos">Sair em todos os aparelhos</button></div>`;
   }
 };
 const dizPix = t => { const k = chavePix(t); return !String(t).trim() ? '' : k ? 'Reconhecida como ' + k.tipo + '. O cliente copia o Pix já com o valor.' : 'Não reconheci o tipo: o cliente copia só a chave. Se for celular, escreva com +55. Se for CPF, com pontos e traço.'; };
